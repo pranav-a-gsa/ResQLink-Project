@@ -84,13 +84,9 @@ git add -A && git commit -m "message" && git push origin main
 4. Add environment variable `VITE_API_URL` if needed (defaults to relative `/api`).
 5. Deploy.
 
-> **Vercel build hook (why the fix was needed).** Vercel runs `npm run build` from a fresh shell where
-> `client/node_modules/.bin` is not on `PATH`, so `cd client && npm run build` failed with
-> `sh: line 1: vite: command not found` (exit 127). The repo root `package.json` now declares the
-> frontend build as `"build": "npm run build"` and Vercel's npm runner prepends
-> `client/node_modules/.bin` to `PATH` before executing it, which makes the `vite` binary resolve.
-> The build command to use in Vercel is still `npm run build` from the repo root; the root-level script
-> is the only change that needed to satisfy Vercel's execution model.
+> The root `package.json` delegates the production build to the existing client script with
+> `npm --prefix client run build`. This runs Vite from `client/` and writes the static output to
+> `client/dist`, so the Vercel build command above works when the client dependencies are installed.
 
 ## Database — MongoDB Atlas
 

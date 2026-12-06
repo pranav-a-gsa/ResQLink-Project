@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import api from '../../services/api';
 import { toast } from 'react-toastify';
-import { FaFilter, FaSearch, FaLayerGroup, FaTimes, FaMapMarkedAlt, FaExclamationTriangle, FaInfoCircle } from 'react-icons/fa';
+import { FaFilter, FaSearch, FaLayerGroup, FaTimes, FaMapMarkedAlt, FaExclamationTriangle, FaInfoCircle, FaMapMarkerAlt } from 'react-icons/fa';
 
 const TYPES = ['Fire', 'Flood', 'Earthquake', 'Medical', 'Accident', 'Crime', 'Industrial', 'Other'];
 const STATUSES = ['Reported', 'Verified', 'Assigned', 'Resolved', 'Closed'];

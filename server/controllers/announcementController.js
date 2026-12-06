@@ -6,6 +6,7 @@ const createAnnouncement = async (req, res) => {
   try {
     const announcement = await Announcement.create({
       ...req.body,
+      ...(req.body.status ? { isActive: req.body.status === 'Published' } : {}),
       publishedBy: req.user._id
     });
     const populated = await announcement.populate('publishedBy', 'name');
@@ -71,6 +72,8 @@ const updateAnnouncement = async (req, res) => {
       return res.status(404).json({ message: 'Announcement not found' });
     }
     Object.assign(announcement, req.body);
+    if (req.body.status) announcement.isActive = req.body.status === 'Published';
+    else if (req.body.isActive !== undefined) announcement.status = req.body.isActive ? 'Published' : 'Draft';
     const updated = await announcement.save();
     res.json(updated);
   } catch (error) {

@@ -52,6 +52,17 @@ const assistanceRequestSchema = new mongoose.Schema({
     enum: ['Pending', 'Verified', 'Assigned', 'In Progress', 'Completed', 'Rejected'],
     default: 'Pending'
   },
+  statusHistory: [{
+    _id: false,
+    status: {
+      type: String,
+      enum: ['Pending', 'Verified', 'Assigned', 'In Progress', 'Completed', 'Rejected'],
+      required: true
+    },
+    changedAt: { type: Date, default: Date.now, required: true },
+    changedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    note: { type: String, trim: true, maxlength: 240 }
+  }],
   assignedVolunteer: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'User'

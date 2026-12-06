@@ -1,82 +1,72 @@
 import { useState, useEffect } from 'react';
 import api from '../../services/api';
 import { toast } from 'react-toastify';
-import { FaTimesCircle, FaCheckCircle, FaPlus, FaSearch, FaFilter, FaMapMarkerAlt, FaUserMd, FaPhone, FaInfoCircle } from 'react-icons/fa';
+import { FaInfoCircle, FaPlus, FaSearch, FaTimes } from 'react-icons/fa';
 
-const TYPES = ['Fire', 'Flood', 'Earthquake', 'Medical', 'Accident', 'Crime', 'Industrial', 'Other'];
-const STATUSES = ['Reported', 'Verified', 'Assigned', 'Resolved', 'Closed'];
-const PRIORITIES = ['Normal', 'High', 'Critical'];
+const CATEGORIES = ['Flood', 'Cyclone', 'Earthquake', 'Fire', 'Landslide', 'Medical Emergency', 'Building Collapse', 'Road Accident', 'Other'];
+const STATUSES = ['Reported', 'Verified', 'In Progress', 'Resolved', 'Rejected'];
+const SEVERITIES = ['Low', 'Medium', 'High', 'Critical'];
+const emptyForm = () => ({ title: '', description: '', category: 'Fire', severity: 'High', location: '', latitude: '', longitude: '', peopleAffected: 0, contactNumber: '', district: '', state: '' });
 
 export default function EmergencyManagement() {
   const [emergencies, setEmergencies] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
   const [pagination, setPagination] = useState({ page: 1, pages: 1, total: 0 });
-  const [filters, setFilters] = useState({ type: '', status: '', priority: '', search: '' });
+  const [filters, setFilters] = useState({ category: '', status: '', severity: '', search: '' });
   const [modal, setModal] = useState(false);
-  const [form, setForm] = useState({ title: '', description: '', type: 'Fire', priority: 'High', location: '', latitude: 0, longitude: 0, peopleAffected: 0 });
+  const [selectedEmergency, setSelectedEmergency] = useState(null);
+  const [form, setForm] = useState(emptyForm);
 
   useEffect(() => { fetchEmergencies(); }, [pagination.page, filters]);
 
   const fetchEmergencies = async () => {
+    setLoading(true);
     try {
       const params = new URLSearchParams({ page: pagination.page, limit: 15 });
-      if (filters.type) params.set('type', filters.type);
+      if (filters.category) params.set('category', filters.category);
       if (filters.status) params.set('status', filters.status);
-      if (filters.priority) params.set('priority', filters.priority);
-      if (filters.search) params.set('search', filters.search);
+      if (filters.severity) params.set('severity', filters.severity);
+      if (filters.search.trim()) params.set('search', filters.search.trim());
       const { data } = await api.get(`/api/emergencies?${params}`);
       setEmergencies(data.emergencies || []);
-      setPagination({ page: data.page, pages: data.pages, total: data.total });
-    } catch (err) { console.error(err); }
-    finally { setLoading(false); }
+      setPagination(current => ({ ...current, page: data.page || 1, pages: data.pages || 1, total: data.total || 0 }));
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Could not load emergencies');
+      setEmergencies([]);
+    } finally { setLoading(false); }
   };
 
-  const create = async () => {
+  const create = async event => {
+    event.preventDefault();
+    setSaving(true);
     try {
       await api.post('/api/emergencies', {
-        title: form.title,
-        description: form.description,
-        type: form.type,
-        priority: form.priority,
-        location: form.location,
-        latitude: form.latitude,
-        longitude: form.longitude,
-        peopleAffected: form.peopleAffected,
+        ...form,
+        latitude: Number(form.latitude),
+        longitude: Number(form.longitude),
+        peopleAffected: Number(form.peopleAffected) || 0,
         status: 'Reported'
       });
       toast.success('Incident reported');
       setModal(false);
-      setForm({ title: '', description: '', type: 'Fire', priority: 'High', location: '', latitude: 0, longitude: 0, peopleAffected: 0 });
-      fetchEmergencies();
-    } catch (err) { toast.error(err.response?.data?.message || 'Failed'); }
+      setForm(emptyForm());
+      setPagination(current => ({ ...current, page: 1 }));
+      if (pagination.page === 1) fetchEmergencies();
+    } catch (err) { toast.error(err.response?.data?.message || 'Failed to report incident'); }
+    finally { setSaving(false); }
   };
 
-  const update = async (id, status) => {
+  const updateStatus = async (incident, status) => {
     try {
-      await api.put(`/api/emergencies/${id}`, { status });
+      await api.put(`/api/emergencies/${incident._id}`, { status });
+      setEmergencies(current => current.map(item => item._id === incident._id ? { ...item, status } : item));
       toast.success('Status updated');
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Could not update status');
       fetchEmergencies();
-    } catch (err) { toast.error(err.response?.data?.message || 'Failed'); }
+    }
   };
-
-  if (loading) {
-    return (
-      <div className="loading">
-        <div className="spinner"></div>
-        <p>Loading incidents...</p>
-      </div>
-    );
-  }
-
-  const filtered = filters.type || filters.status || filters.priority || filters.search
-    ? emergencies.filter(e => {
-        const q = (filters.search || '').toLowerCase();
-        return (!filters.type || e.type === filters.type)
-          && (!filters.status || e.status === filters.status)
-          && (!filters.priority || e.priority === filters.priority)
-          && (!q || e.title.toLowerCase().includes(q) || e.location?.toLowerCase().includes(q));
-      })
-    : emergencies;
 
   return (
     <div>
@@ -92,118 +82,83 @@ export default function EmergencyManagement() {
         <div className="card-body d-flex align-items-center gap-2 flex-wrap">
           <div className="input-group" style={{ flex: 1 }}>
             <FaSearch />
-            <input
-              className="form-control"
-              placeholder="Search incidents..."
-              value={filters.search}
-              onChange={e => setFilters({ ...filters, search: e.target.value, page: 1 })}
-            />
+            <input className="form-control" placeholder="Search incidents..." value={filters.search}
+              onChange={event => { setFilters(current => ({ ...current, search: event.target.value })); setPagination(current => ({ ...current, page: 1 })); }} />
           </div>
-          <select className="form-control" value={filters.type} onChange={e => setFilters({ ...filters, type: e.target.value, page: 1 })}>
-            <option value="">All Types</option>
-            {TYPES.map(t => <option key={t} value={t}>{t}</option>)}
+          <select aria-label="Filter by category" className="form-control" value={filters.category} onChange={event => setFilters(current => ({ ...current, category: event.target.value }))}>
+            <option value="">All Categories</option>{CATEGORIES.map(category => <option key={category}>{category}</option>)}
           </select>
-          <select className="form-control" value={filters.priority} onChange={e => setFilters({ ...filters, priority: e.target.value, page: 1 })}>
-            <option value="">All Priorities</option>
-            {PRIORITIES.map(p => <option key={p} value={p}>{p}</option>)}
+          <select aria-label="Filter by severity" className="form-control" value={filters.severity} onChange={event => setFilters(current => ({ ...current, severity: event.target.value }))}>
+            <option value="">All Severities</option>{SEVERITIES.map(severity => <option key={severity}>{severity}</option>)}
           </select>
-          <select className="form-control" value={filters.status} onChange={e => setFilters({ ...filters, status: e.target.value, page: 1 })}>
-            <option value="">All Statuses</option>
-            {STATUSES.map(s => <option key={s} value={s}>{s}</option>)}
+          <select aria-label="Filter by status" className="form-control" value={filters.status} onChange={event => setFilters(current => ({ ...current, status: event.target.value }))}>
+            <option value="">All Statuses</option>{STATUSES.map(status => <option key={status}>{status}</option>)}
           </select>
         </div>
       </div>
 
-      {filtered.length === 0 ? (
-        <div className="card">
-          <div className="empty-state">
-            <div className="empty-icon">🚨</div>
-            <h3>No incidents recorded</h3>
-            <p>Report or review incidents using the filters above.</p>
-          </div>
-        </div>
+      {loading ? <div className="loading"><div className="spinner" /><p>Loading incidents...</p></div> : emergencies.length === 0 ? (
+        <div className="card"><div className="empty-state"><div className="empty-icon">🚨</div><h3>No incidents found</h3><p>Try another filter or report a new incident.</p></div></div>
       ) : (
         <div className="card">
           <div className="table-container">
             <table>
-              <thead>
-                <tr>
-                  <th>Type</th>
-                  <th>Title</th>
-                  <th>Location</th>
-                  <th>Priority</th>
-                  <th>Status</th>
-                  <th>Actions</th>
+              <thead><tr><th>Category</th><th>Title</th><th>Location</th><th>Severity</th><th>Status</th><th>Actions</th></tr></thead>
+              <tbody>{emergencies.map(incident => (
+                <tr key={incident._id}>
+                  <td><span className="badge bg-info">{incident.category}</span></td>
+                  <td className="fw-semibold">{incident.title}</td>
+                  <td className="text-sm">{incident.location}</td>
+                  <td><span className={`badge bg-${incident.severity === 'Critical' ? 'critical' : incident.severity === 'High' ? 'warning' : 'secondary'}`}>{incident.severity}</span></td>
+                  <td><select aria-label={`Status for ${incident.title}`} className="form-control form-control-sm" value={incident.status} onChange={event => updateStatus(incident, event.target.value)}>{STATUSES.map(status => <option key={status}>{status}</option>)}</select></td>
+                  <td><button className="btn btn-sm btn-outline" onClick={() => setSelectedEmergency(incident)}><FaInfoCircle /> Details</button></td>
                 </tr>
-              </thead>
-              <tbody>
-                {filtered.map(e => (
-                  <tr key={e._id}>
-                    <td><span className="badge bg-info">{e.type}</span></td>
-                    <td className="fw-semibold">{e.title}</td>
-                    <td className="text-sm">{e.location}</td>
-                    <td>
-                      <span className={`badge bg-${e.priority === 'Critical' ? 'critical' : e.priority === 'High' ? 'warning' : 'secondary'}`}>{e.priority}</span>
-                    </td>
-                    <td>
-                      <select
-                        className="form-control form-control-sm"
-                        value={e.status}
-                        onChange={e => update(e._id, e.target.value)}
-                      >
-                        {STATUSES.map(s => <option key={s} value={s}>{s}</option>)}
-                      </select>
-                    </td>
-                    <td>
-                      <button className="btn btn-sm btn-outline"><FaInfoCircle /> Details</button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
+              ))}</tbody>
             </table>
           </div>
-
-          {pagination.pages > 1 && (
-            <div className="d-flex justify-content-between align-items-center mt-3 pt-3 border-top">
-              <nav>
-                <ul className="pagination">
-                  <li><button className="btn btn-sm btn-outline" disabled={pagination.page <= 1} onClick={() => setPagination(p => ({ ...p, page: p.page - 1 }))}>← Prev</button></li>
-                  <li><button className="btn btn-sm btn-outline">Page {pagination.page} of {pagination.pages} ({pagination.total} total)</button></li>
-                  <li><button className="btn btn-sm btn-outline" disabled={pagination.page >= pagination.pages} onClick={() => setPagination(p => ({ ...p, page: p.page + 1 }))}>Next →</button></li>
-                </ul>
-              </nav>
-            </div>
-          )}
+          {pagination.pages > 1 && <div className="d-flex justify-content-between align-items-center mt-3 pt-3 border-top">
+            <button className="btn btn-sm btn-outline" disabled={pagination.page <= 1} onClick={() => setPagination(current => ({ ...current, page: current.page - 1 }))}>← Prev</button>
+            <span>Page {pagination.page} of {pagination.pages} ({pagination.total} total)</span>
+            <button className="btn btn-sm btn-outline" disabled={pagination.page >= pagination.pages} onClick={() => setPagination(current => ({ ...current, page: current.page + 1 }))}>Next →</button>
+          </div>}
         </div>
       )}
 
-      {modal && (
-        <div className="modal-overlay" onClick={() => setModal(false)}>
-          <div className="modal-content" onClick={e => e.stopPropagation()}>
-            <div className="modal-header">
-              <h3>New Incident</h3>
-              <button onClick={() => setModal(false)} className="btn btn-sm btn-outline"><FaTimes /></button>
+      {modal && <div className="modal-overlay" onClick={() => !saving && setModal(false)}>
+        <form className="modal-content" onSubmit={create} onClick={event => event.stopPropagation()}>
+          <div className="modal-header"><h3>New Incident</h3><button type="button" onClick={() => setModal(false)} className="btn btn-sm btn-outline" aria-label="Close"><FaTimes /></button></div>
+          <div className="modal-body">
+            <div className="form-group"><label htmlFor="incident-title">Title</label><input id="incident-title" className="form-control" required maxLength={200} value={form.title} onChange={event => setForm(current => ({ ...current, title: event.target.value }))} placeholder="Incident title" /></div>
+            <div className="form-group"><label htmlFor="incident-description">Description</label><textarea id="incident-description" className="form-control" rows={3} required maxLength={2000} value={form.description} onChange={event => setForm(current => ({ ...current, description: event.target.value }))} placeholder="Describe the incident" /></div>
+            <div className="row">
+              <div className="col-md-6"><div className="form-group"><label htmlFor="incident-category">Category</label><select id="incident-category" className="form-control" value={form.category} onChange={event => setForm(current => ({ ...current, category: event.target.value }))}>{CATEGORIES.map(category => <option key={category}>{category}</option>)}</select></div></div>
+              <div className="col-md-6"><div className="form-group"><label htmlFor="incident-severity">Severity</label><select id="incident-severity" className="form-control" value={form.severity} onChange={event => setForm(current => ({ ...current, severity: event.target.value }))}>{SEVERITIES.map(severity => <option key={severity}>{severity}</option>)}</select></div></div>
             </div>
-            <div className="modal-body">
-              <div className="form-group"><label>Title</label><input className="form-control" value={form.title} onChange={e => setForm({ ...form, title: e.target.value })} placeholder="Incident title" /></div>
-              <div className="form-group"><label>Description</label><textarea className="form-control" rows={3} value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} placeholder="Describe the incident" /></div>
-              <div className="row">
-                <div className="col-md-6"><div className="form-group"><label>Type</label><select className="form-control" value={form.type} onChange={e => setForm({ ...form, type: e.target.value })}>{TYPES.map(t => <option key={t} value={t}>{t}</option>)}</select></div></div>
-                <div className="col-md-6"><div className="form-group"><label>Priority</label><select className="form-control" value={form.priority} onChange={e => setForm({ ...form, priority: e.target.value })}><option>High</option><option>Critical</option><option>Normal</option></select></div></div>
-              </div>
-              <div className="form-group"><label>Location</label><input className="form-control" value={form.location} onChange={e => setForm({ ...form, location: e.target.value })} placeholder="Village / district" /></div>
-              <div className="row">
-                <div className="col-md-6"><div className="form-group"><label>People Affected</label><input className="form-control" type="number" value={form.peopleAffected} onChange={e => setForm({ ...form, peopleAffected: Number(e.target.value) })} /></div></div>
-                <div className="col-md-6"><div className="form-group"><label>Coordinates</label><input className="form-control" value={form.latitude} onChange={e => setForm({ ...form, latitude: Number(e.target.value) })} placeholder="Latitude" /></div></div>
-              </div>
+            <div className="form-group"><label htmlFor="incident-location">Location</label><input id="incident-location" className="form-control" required value={form.location} onChange={event => setForm(current => ({ ...current, location: event.target.value }))} placeholder="Village / district" /></div>
+            <div className="row">
+              <div className="col-md-6"><div className="form-group"><label htmlFor="incident-latitude">Latitude</label><input id="incident-latitude" className="form-control" type="number" required min={-90} max={90} step="any" value={form.latitude} onChange={event => setForm(current => ({ ...current, latitude: event.target.value }))} /></div></div>
+              <div className="col-md-6"><div className="form-group"><label htmlFor="incident-longitude">Longitude</label><input id="incident-longitude" className="form-control" type="number" required min={-180} max={180} step="any" value={form.longitude} onChange={event => setForm(current => ({ ...current, longitude: event.target.value }))} /></div></div>
             </div>
-            <div className="modal-footer">
-              <button className="btn btn-outline" onClick={() => setModal(false)}>Cancel</button>
-              <button className="btn btn-success" onClick={create}>Report Incident</button>
+            <div className="row">
+              <div className="col-md-6"><div className="form-group"><label htmlFor="incident-people">People affected</label><input id="incident-people" className="form-control" type="number" min={0} value={form.peopleAffected} onChange={event => setForm(current => ({ ...current, peopleAffected: event.target.value }))} /></div></div>
+              <div className="col-md-6"><div className="form-group"><label htmlFor="incident-contact">Contact number</label><input id="incident-contact" className="form-control" type="tel" value={form.contactNumber} onChange={event => setForm(current => ({ ...current, contactNumber: event.target.value }))} /></div></div>
+            </div>
+            <div className="row">
+              <div className="col-md-6"><div className="form-group"><label htmlFor="incident-district">District</label><input id="incident-district" className="form-control" value={form.district} onChange={event => setForm(current => ({ ...current, district: event.target.value }))} /></div></div>
+              <div className="col-md-6"><div className="form-group"><label htmlFor="incident-state">State</label><input id="incident-state" className="form-control" value={form.state} onChange={event => setForm(current => ({ ...current, state: event.target.value }))} /></div></div>
             </div>
           </div>
-        </div>
-      )}
+          <div className="modal-footer"><button type="button" className="btn btn-outline" disabled={saving} onClick={() => setModal(false)}>Cancel</button><button type="submit" className="btn btn-success" disabled={saving}>{saving ? 'Reporting…' : 'Report Incident'}</button></div>
+        </form>
+      </div>}
+
+      {selectedEmergency && <div className="modal-overlay" onClick={() => setSelectedEmergency(null)}>
+        <section className="modal-content" role="dialog" aria-modal="true" aria-labelledby="incident-details-title" onClick={event => event.stopPropagation()}>
+          <div className="modal-header"><h3 id="incident-details-title">Incident details</h3><button onClick={() => setSelectedEmergency(null)} className="btn btn-sm btn-outline" aria-label="Close"><FaTimes /></button></div>
+          <div className="modal-body"><p><strong>{selectedEmergency.title}</strong></p><p>{selectedEmergency.description}</p><p>{selectedEmergency.category} · {selectedEmergency.severity} · {selectedEmergency.status}</p><p>{selectedEmergency.location}{selectedEmergency.district ? `, ${selectedEmergency.district}` : ''}{selectedEmergency.state ? `, ${selectedEmergency.state}` : ''}</p><p>Coordinates: {selectedEmergency.latitude}, {selectedEmergency.longitude}</p><p>People affected: {selectedEmergency.peopleAffected ?? 'Not reported'}</p><p>Reported: {new Date(selectedEmergency.createdAt).toLocaleString()}</p></div>
+          <div className="modal-footer"><button className="btn btn-outline" onClick={() => setSelectedEmergency(null)}>Close</button></div>
+        </section>
+      </div>}
     </div>
   );
 }

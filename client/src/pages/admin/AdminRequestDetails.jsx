@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import api from '../../services/api';
 import { toast } from 'react-toastify';
 import { FaCheckCircle, FaTimes, FaArrowLeft, FaUserMd, FaMapMarkerAlt, FaCalendarAlt, FaUserClock, FaHandHoldingHeart, FaPhone } from 'react-icons/fa';
@@ -20,7 +21,7 @@ export default function AdminRequestDetails() {
   const fetchRequest = async (id) => {
     try {
       const { data } = await api.get(`/api/requests/${id}`);
-      setRequest(data.request);
+      setRequest(data.request || data);
     } catch (err) { toast.error(err.response?.data?.message || 'Failed to load'); }
     finally { setLoading(false); }
   };
@@ -46,7 +47,8 @@ export default function AdminRequestDetails() {
       await api.post('/api/assignments', {
         volunteerId,
         requestId: request._id,
-        taskDescription: `Handle ${request.requestType} request: ${request.description}`
+        taskDescription: `Handle ${request.requestType} request: ${request.description}`,
+        priority: request.priority
       });
       toast.success('Volunteer assigned');
       fetchRequest(request._id);
@@ -67,7 +69,7 @@ export default function AdminRequestDetails() {
     <div>
       <div className="page-header">
         <div className="d-flex gap-2">
-          <button className="btn btn-outline"><FaArrowLeft /> Back</button>
+          <Link to="/admin/requests" className="btn btn-outline"><FaArrowLeft /> Back to Requests</Link>
         </div>
         <div>
           <h1 className="mb-0">Request Details</h1>

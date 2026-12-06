@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import api from '../../services/api';
+import CategoryLabel from '../../components/CategoryLabel';
 
 export default function RequestDetails() {
   const { id } = useParams();
@@ -26,6 +27,7 @@ export default function RequestDetails() {
 
   const statusSteps = ['Pending', 'Verified', 'Assigned', 'In Progress', 'Completed'];
   const currentStep = statusSteps.indexOf(request.status);
+  const referenceId = `RQL-${request._id.slice(-6).toUpperCase()}`;
 
   return (
     <div style={{ maxWidth: 700 }}>
@@ -33,9 +35,13 @@ export default function RequestDetails() {
       <h2 style={{ margin: '12px 0' }}>Request Details</h2>
 
       <div className="card" style={{ marginBottom: 20 }}>
+        <div className="detail-field">
+          <div className="field-label">Reference</div>
+          <div className="field-value">{referenceId}</div>
+        </div>
         <div className="detail-header">
           <div>
-            <span className="badge badge-info" style={{ fontSize: '0.9rem', marginBottom: 8 }}>{request.requestType}</span>
+            <CategoryLabel category={request.requestType} className="badge badge-info" />
             <span className={`badge badge-${request.priority === 'Critical' ? 'critical' : request.priority === 'Urgent' ? 'warning' : 'secondary'}`} style={{ marginLeft: 8 }}>
               {request.priority}
             </span>
@@ -61,6 +67,24 @@ export default function RequestDetails() {
             </div>
           ))}
         </div>
+
+        <section aria-labelledby="request-history-title" style={{ margin: '20px 0' }}>
+          <h3 id="request-history-title" style={{ fontSize: '1rem', marginBottom: 10 }}>Status history</h3>
+          {request.statusHistory?.length ? (
+            <ol style={{ margin: 0, paddingLeft: 22 }}>
+              {request.statusHistory.map((event, index) => (
+                <li key={`${event.status}-${event.changedAt}-${index}`} style={{ marginBottom: 10 }}>
+                  <strong>{event.status}</strong>
+                  <span className="text-secondary"> · {new Date(event.changedAt).toLocaleString()}</span>
+                  {event.note && <div className="text-secondary">{event.note}</div>}
+                  {event.changedBy?.name && <div className="text-secondary">Updated by {event.changedBy.name}</div>}
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <p className="text-secondary mb-0">Earlier status history is not available for this request. Current status: {request.status}.</p>
+          )}
+        </section>
 
         <div className="detail-field">
           <div className="field-label">Description</div>

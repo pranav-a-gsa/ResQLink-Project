@@ -1,193 +1,113 @@
-import { useState, useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import api from '../../services/api';
 import { toast } from 'react-toastify';
-import { FaHandHoldingHeart, FaTimes, FaCheckCircle, FaEye, FaEdit, FaFilter, FaUserMd, FaMapMarkerAlt, FaBriefcase } from 'react-icons/fa';
+import { FaEye, FaEdit, FaPlus, FaTimes } from 'react-icons/fa';
 
-const STATUSES = ['Scheduled', 'Approved', 'On Hold', 'Ongoing', 'Completed'];
-const PRIORITIES = ['Normal', 'High', 'Critical'];
+const FACILITIES = ['Food', 'Water', 'Beds', 'Toilets', 'Medical Support', 'Electricity', 'Women & Children Area', 'Accessibility Support'];
+const emptyCamp = () => ({ name: '', address: '', district: '', state: '', latitude: '', longitude: '', maxCapacity: 100, currentOccupancy: 0, contactPerson: '', phone: '', facilities: [], status: 'Active' });
 
 export default function CampManagement() {
   const [camps, setCamps] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
   const [pagination, setPagination] = useState({ page: 1, pages: 1, total: 0 });
-  const [filters, setFilters] = useState({ type: '', status: '', search: '' });
-  const [modal, setModal] = useState(null);
+  const [filters, setFilters] = useState({ status: '', search: '' });
+  const [editing, setEditing] = useState(null);
+  const [viewing, setViewing] = useState(null);
 
   useEffect(() => { fetchCamps(); }, [pagination.page, filters]);
 
   const fetchCamps = async () => {
+    setLoading(true);
     try {
       const params = new URLSearchParams({ page: pagination.page, limit: 15 });
-      if (filters.type) params.set('type', filters.type);
       if (filters.status) params.set('status', filters.status);
-      if (filters.search) params.set('search', filters.search);
+      if (filters.search.trim()) params.set('search', filters.search.trim());
       const { data } = await api.get(`/api/camps?${params}`);
       setCamps(data.camps || []);
-      setPagination({ page: data.page, pages: data.pages, total: data.total });
-    } catch (err) { console.error(err); }
+      setPagination(current => ({ ...current, page: data.page || 1, pages: data.pages || 1, total: data.total || 0 }));
+    } catch (err) { toast.error(err.response?.data?.message || 'Could not load relief camps'); setCamps([]); }
     finally { setLoading(false); }
   };
 
-  const create = async () => {
-    if (!modal) return;
+  const saveCamp = async event => {
+    event.preventDefault();
+    if (!editing) return;
+    setSaving(true);
+    const payload = {
+      name: editing.name.trim(), address: editing.address.trim(), district: editing.district.trim(), state: editing.state.trim(),
+      latitude: Number(editing.latitude), longitude: Number(editing.longitude), maxCapacity: Number(editing.maxCapacity),
+      currentOccupancy: Number(editing.currentOccupancy), contactPerson: editing.contactPerson.trim(), phone: editing.phone.trim(),
+      facilities: editing.facilities, status: editing.status
+    };
     try {
-      await api.post('/api/camps', {
-        name: modal.name,
-        location: modal.location,
-        address: modal.address,
-        capacity: Number(modal.capacity),
-        facilities: [modal.facilities],
-        status: modal.status,
-        notes: modal.notes
-      });
-      toast.success('Camp created!');
-      setModal(null);
-      fetchCamps();
-    } catch (err) { toast.error(err.response?.data?.message || 'Failed'); }
+      if (editing._id) await api.put(`/api/camps/${editing._id}`, payload);
+      else await api.post('/api/camps', payload);
+      toast.success(editing._id ? 'Relief camp updated' : 'Relief camp created');
+      setEditing(null);
+      setPagination(current => ({ ...current, page: 1 }));
+      if (pagination.page === 1) fetchCamps();
+    } catch (err) { toast.error(err.response?.data?.message || 'Could not save relief camp'); }
+    finally { setSaving(false); }
   };
 
-  if (loading) {
-    return (
-      <div className="loading">
-        <div className="spinner"></div>
-        <p>Loading camps...</p>
-      </div>
-    );
-  }
+  const updateStatus = async (camp, status) => {
+    try {
+      const { data } = await api.put(`/api/camps/${camp._id}`, { status });
+      setCamps(current => current.map(item => item._id === camp._id ? data : item));
+      toast.success('Camp status updated');
+    } catch (err) { toast.error(err.response?.data?.message || 'Could not update camp status'); fetchCamps(); }
+  };
 
-  const filtered = filters.type || filters.status || filters.search
-    ? camps.filter(c => {
-        const q = (filters.search || '').toLowerCase();
-        return (!filters.type || c.type === filters.type)
-          && (!filters.status || c.status === filters.status)
-          && (!q || c.name.toLowerCase().includes(q) || c.location.toLowerCase().includes(q));
-      })
-    : camps;
+  const startEdit = camp => setEditing({
+    ...camp,
+    district: camp.district || '', state: camp.state || '', latitude: camp.latitude ?? '', longitude: camp.longitude ?? '',
+    maxCapacity: camp.maxCapacity ?? 1, currentOccupancy: camp.currentOccupancy ?? 0, contactPerson: camp.contactPerson || '',
+    phone: camp.phone || '', facilities: camp.facilities || []
+  });
 
   return (
     <div>
-      <div className="page-header">
-        <div>
-          <h1 className="mb-0">Relief Camps</h1>
-          <p className="text-muted">Manage shelter and relief camp inventory</p>
-        </div>
-        <button className="btn btn-primary" onClick={() => setModal({ name: '', location: '', address: '', capacity: 100, facilities: 'Shelter', status: 'Active', notes: '' })}>
-          <FaPlus /> New Camp
-        </button>
-      </div>
+      <div className="page-header"><div><h1 className="mb-0">Relief Camps</h1><p className="text-muted">Manage camp capacity, occupancy and available services</p></div><button className="btn btn-primary" onClick={() => setEditing(emptyCamp())}><FaPlus /> New Camp</button></div>
 
-      <div className="card mb-3">
-        <div className="card-body d-flex align-items-center gap-2 flex-wrap">
-          <input
-            type="text"
-            className="form-control"
-            placeholder="Search camps..."
-            value={filters.search}
-            onChange={e => setFilters({ ...filters, search: e.target.value, page: 1 })}
-          />
-          <select className="form-control" value={filters.type} onChange={e => setFilters({ ...filters, type: e.target.value, page: 1 })}>
-            <option value="">All Types</option>
-            <option value="Shelter">Shelter</option>
-            <option value="Medical">Medical</option>
-            <option value="Food">Food</option>
-            <option value="Other">Other</option>
-          </select>
-          <select className="form-control" value={filters.status} onChange={e => setFilters({ ...filters, status: e.target.value, page: 1 })}>
-            <option value="">All Statuses</option>
-            {STATUSES.map(s => <option key={s} value={s}>{s}</option>)}
-          </select>
-        </div>
-      </div>
+      <div className="card mb-3"><div className="card-body d-flex align-items-center gap-2 flex-wrap">
+        <input aria-label="Search camps" type="search" className="form-control" placeholder="Search name, address or district..." value={filters.search} onChange={event => { setFilters(current => ({ ...current, search: event.target.value })); setPagination(current => ({ ...current, page: 1 })); }} />
+        <select aria-label="Filter camps by status" className="form-control" value={filters.status} onChange={event => { setFilters(current => ({ ...current, status: event.target.value })); setPagination(current => ({ ...current, page: 1 })); }}><option value="">All statuses</option>{['Active', 'Nearly Full', 'Full', 'Closed'].map(status => <option key={status}>{status}</option>)}</select>
+      </div></div>
 
-      {filtered.length === 0 ? (
-        <div className="card">
-          <div className="empty-state">
-            <div className="empty-icon">🏕️</div>
-            <h3>No camps found</h3>
-            <p>Use the filters to narrow down your search.</p>
+      {loading ? <div className="loading"><div className="spinner" /><p>Loading camps...</p></div> : camps.length === 0 ? <div className="card"><div className="empty-state"><div className="empty-icon">🏕️</div><h3>No camps found</h3><p>Try another search or add a relief camp with verified capacity and services.</p></div></div> : <div className="card">
+        <div className="table-container"><table><thead><tr><th>Name</th><th>Location</th><th>Occupancy</th><th>Available</th><th>Facilities</th><th>Status</th><th>Actions</th></tr></thead>
+          <tbody>{camps.map(camp => <tr key={camp._id}>
+            <td className="fw-semibold">{camp.name}</td>
+            <td className="text-sm">{[camp.district, camp.state].filter(Boolean).join(', ') || camp.address}</td>
+            <td>{camp.currentOccupancy} / {camp.maxCapacity}</td>
+            <td>{camp.availableSpace ?? Math.max(0, camp.maxCapacity - camp.currentOccupancy)}</td>
+            <td className="text-sm">{camp.facilities?.join(', ') || 'Not listed'}</td>
+            <td><select aria-label={`Status for ${camp.name}`} className="form-control form-control-sm" value={camp.status} onChange={event => updateStatus(camp, event.target.value)}>{!['Active', 'Closed'].includes(camp.status) && <option value={camp.status} disabled>{camp.status} · occupancy</option>}<option value="Active">Active</option><option value="Closed">Closed</option></select></td>
+            <td><div className="d-flex gap-2"><button className="btn btn-sm btn-outline" onClick={() => setViewing(camp)}><FaEye /> View</button><button className="btn btn-sm btn-outline" onClick={() => startEdit(camp)}><FaEdit /> Edit</button></div></td>
+          </tr>)}</tbody>
+        </table></div>
+        {pagination.pages > 1 && <div className="d-flex justify-content-between align-items-center mt-3 pt-3 border-top"><button className="btn btn-sm btn-outline" disabled={pagination.page <= 1} onClick={() => setPagination(current => ({ ...current, page: current.page - 1 }))}>← Prev</button><span>Page {pagination.page} of {pagination.pages} ({pagination.total} total)</span><button className="btn btn-sm btn-outline" disabled={pagination.page >= pagination.pages} onClick={() => setPagination(current => ({ ...current, page: current.page + 1 }))}>Next →</button></div>}
+      </div>}
+
+      {editing && <div className="modal-overlay" onClick={() => !saving && setEditing(null)}>
+        <form className="modal-content" onSubmit={saveCamp} onClick={event => event.stopPropagation()}>
+          <div className="modal-header"><h3>{editing._id ? `Edit ${editing.name}` : 'New Relief Camp'}</h3><button type="button" aria-label="Close" className="btn btn-sm btn-outline" onClick={() => setEditing(null)}><FaTimes /></button></div>
+          <div className="modal-body">
+            <div className="form-group"><label htmlFor="camp-name">Camp name</label><input id="camp-name" required maxLength={200} className="form-control" value={editing.name} onChange={event => setEditing(current => ({ ...current, name: event.target.value }))} /></div>
+            <div className="form-group"><label htmlFor="camp-address">Address</label><input id="camp-address" required className="form-control" value={editing.address} onChange={event => setEditing(current => ({ ...current, address: event.target.value }))} /></div>
+            <div className="row"><div className="col-md-6"><div className="form-group"><label htmlFor="camp-district">District</label><input id="camp-district" required className="form-control" value={editing.district} onChange={event => setEditing(current => ({ ...current, district: event.target.value }))} /></div></div><div className="col-md-6"><div className="form-group"><label htmlFor="camp-state">State</label><input id="camp-state" className="form-control" value={editing.state} onChange={event => setEditing(current => ({ ...current, state: event.target.value }))} /></div></div></div>
+            <div className="row"><div className="col-md-6"><div className="form-group"><label htmlFor="camp-lat">Latitude</label><input id="camp-lat" required type="number" min={-90} max={90} step="any" className="form-control" value={editing.latitude} onChange={event => setEditing(current => ({ ...current, latitude: event.target.value }))} /></div></div><div className="col-md-6"><div className="form-group"><label htmlFor="camp-lng">Longitude</label><input id="camp-lng" required type="number" min={-180} max={180} step="any" className="form-control" value={editing.longitude} onChange={event => setEditing(current => ({ ...current, longitude: event.target.value }))} /></div></div></div>
+            <div className="row"><div className="col-md-6"><div className="form-group"><label htmlFor="camp-capacity">Maximum capacity</label><input id="camp-capacity" required type="number" min={1} className="form-control" value={editing.maxCapacity} onChange={event => setEditing(current => ({ ...current, maxCapacity: event.target.value }))} /></div></div><div className="col-md-6"><div className="form-group"><label htmlFor="camp-occupancy">Current occupancy</label><input id="camp-occupancy" required type="number" min={0} max={editing.maxCapacity} className="form-control" value={editing.currentOccupancy} onChange={event => setEditing(current => ({ ...current, currentOccupancy: event.target.value }))} /></div></div></div>
+            <div className="row"><div className="col-md-6"><div className="form-group"><label htmlFor="camp-contact">Contact person</label><input id="camp-contact" className="form-control" value={editing.contactPerson} onChange={event => setEditing(current => ({ ...current, contactPerson: event.target.value }))} /></div></div><div className="col-md-6"><div className="form-group"><label htmlFor="camp-phone">Phone</label><input id="camp-phone" type="tel" className="form-control" value={editing.phone} onChange={event => setEditing(current => ({ ...current, phone: event.target.value }))} /></div></div></div>
+            <fieldset className="form-group"><legend>Facilities</legend><div className="d-flex flex-wrap gap-2">{FACILITIES.map(facility => <label key={facility} className="d-flex align-items-center gap-1"><input type="checkbox" checked={editing.facilities.includes(facility)} onChange={event => setEditing(current => ({ ...current, facilities: event.target.checked ? [...current.facilities, facility] : current.facilities.filter(item => item !== facility) }))} />{facility}</label>)}</div></fieldset>
+            <div className="form-group"><label htmlFor="camp-status">Operational status</label><select id="camp-status" className="form-control" value={editing.status} onChange={event => setEditing(current => ({ ...current, status: event.target.value }))}><option value="Active">Active</option><option value="Closed">Closed</option></select><small className="text-secondary">Nearly Full and Full are calculated from occupancy.</small></div>
           </div>
-        </div>
-      ) : (
-        <div className="card">
-          <div className="table-container">
-            <table>
-              <thead>
-                <tr>
-                  <th>Name</th>
-                  <th>Type</th>
-                  <th>Location</th>
-                  <th>Capacity</th>
-                  <th>Status</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filtered.map(camp => (
-                  <tr key={camp._id}>
-                    <td className="fw-semibold">{camp.name}</td>
-                    <td className="text-sm">{camp.type}</td>
-                    <td className="text-sm">{camp.location}</td>
-                    <td className="text-sm">{camp.capacity}</td>
-                    <td>
-                      <select
-                        className="form-control form-control-sm"
-                        value={camp.status}
-                        onChange={e => {
-                          api.put(`/api/camps/${camp._id}`, { status: e.target.value }).catch(() => {});
-                          fetchCamps();
-                        }}
-                      >
-                        {STATUSES.map(s => <option key={s} value={s}>{s}</option>)}
-                      </select>
-                    </td>
-                    <td>
-                      <button className="btn btn-sm btn-outline"><FaEye /> View</button>
-                      <button className="btn btn-sm btn-outline"><FaEdit /> Edit</button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <div className="modal-footer"><button type="button" className="btn btn-outline" disabled={saving} onClick={() => setEditing(null)}>Cancel</button><button type="submit" className="btn btn-success" disabled={saving}>{saving ? 'Saving…' : editing._id ? 'Save Changes' : 'Create Camp'}</button></div>
+        </form>
+      </div>}
 
-          {pagination.pages > 1 && (
-            <div className="d-flex justify-content-between align-items-center mt-3 pt-3 border-top">
-              <nav>
-                <ul className="pagination">
-                  <li><button className="btn btn-sm btn-outline" disabled={pagination.page <= 1} onClick={() => setPagination(p => ({ ...p, page: p.page - 1 }))}>← Prev</button></li>
-                  <li><button className="btn btn-sm btn-outline">Page {pagination.page} of {pagination.pages} ({pagination.total} total)</button></li>
-                  <li><button className="btn btn-sm btn-outline" disabled={pagination.page >= pagination.pages} onClick={() => setPagination(p => ({ ...p, page: p.page + 1 }))}>Next →</button></li>
-                </ul>
-              </nav>
-            </div>
-          )}
-        </div>
-      )}
-
-      {modal && (
-        <div className="modal-overlay" onClick={() => setModal(null)}>
-          <div className="modal-content" onClick={e => e.stopPropagation()}>
-            <div className="modal-header">
-              <h3>New Relief Camp</h3>
-              <button onClick={() => setModal(null)} className="btn btn-sm btn-outline"><FaTimes /></button>
-            </div>
-            <div className="modal-body">
-              <div className="form-group"><label>Name</label><input className="form-control" value={modal.name} onChange={e => setModal({ ...modal, name: e.target.value })} placeholder="Camp name" /></div>
-              <div className="form-group"><label>Location</label><input className="form-control" value={modal.location} onChange={e => setModal({ ...modal, location: e.target.value })} placeholder="Village / district" /></div>
-              <div className="form-group"><label>Address</label><input className="form-control" value={modal.address} onChange={e => setModal({ ...modal, address: e.target.value })} placeholder="Full address" /></div>
-              <div className="row">
-                <div className="col-md-6"><div className="form-group"><label>Capacity</label><input className="form-control" type="number" value={modal.capacity} onChange={e => setModal({ ...modal, capacity: Number(e.target.value) })} /></div></div>
-                <div className="col-md-6"><div className="form-group"><label>Type</label><select className="form-control" value={modal.facilities} onChange={e => setModal({ ...modal, facilities: e.target.value })}><option>Shelter</option><option>Medical</option><option>Food</option><option>Other</option></select></div></div>
-              </div>
-              <div className="form-group"><label>Status</label><select className="form-control" value={modal.status} onChange={e => setModal({ ...modal, status: e.target.value })}><option>Active</option><option>Closed</option><option>Maintenance</option></select></div>
-            </div>
-            <div className="modal-footer">
-              <button className="btn btn-outline" onClick={() => setModal(null)}>Cancel</button>
-              <button className="btn btn-success" onClick={create}>Create Camp</button>
-            </div>
-          </div>
-        </div>
-      )}
+      {viewing && <div className="modal-overlay" onClick={() => setViewing(null)}><section className="modal-content" role="dialog" aria-modal="true" aria-labelledby="camp-view-title" onClick={event => event.stopPropagation()}><div className="modal-header"><h3 id="camp-view-title">{viewing.name}</h3><button aria-label="Close" className="btn btn-sm btn-outline" onClick={() => setViewing(null)}><FaTimes /></button></div><div className="modal-body"><p><strong>Status:</strong> {viewing.status}</p><p><strong>Address:</strong> {viewing.address}, {viewing.district}{viewing.state ? `, ${viewing.state}` : ''}</p><p><strong>Coordinates:</strong> {viewing.latitude}, {viewing.longitude}</p><p><strong>Occupancy:</strong> {viewing.currentOccupancy} / {viewing.maxCapacity} ({viewing.availableSpace ?? Math.max(0, viewing.maxCapacity - viewing.currentOccupancy)} available)</p><p><strong>Facilities:</strong> {viewing.facilities?.join(', ') || 'Not listed'}</p><p><strong>Contact:</strong> {[viewing.contactPerson, viewing.phone].filter(Boolean).join(' · ') || 'Not listed'}</p></div><div className="modal-footer"><button className="btn btn-outline" onClick={() => setViewing(null)}>Close</button></div></section></div>}
     </div>
   );
 }

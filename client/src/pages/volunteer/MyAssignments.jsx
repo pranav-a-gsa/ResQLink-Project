@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import api from '../../services/api';
+import CategoryLabel from '../../components/CategoryLabel';
 import { toast } from 'react-toastify';
 import { FaBell, FaCheckCircle, FaClock, FaTimes, FaTasks } from 'react-icons/fa';
 
@@ -113,7 +114,7 @@ export default function MyAssignments() {
                       <div className="truncate">{assignment.taskDescription}</div>
                     </td>
                     <td>
-                      <span className="badge bg-info">{assignment.request?.requestType || 'N/A'}</span>
+                      <CategoryLabel category={assignment.request?.requestType || 'Other'} className="badge bg-info" />
                     </td>
                     <td>
                       <span className={`badge bg-${assignment.priority === 'Critical' ? 'critical' : assignment.priority === 'High' ? 'danger' : 'warning'}`}>
@@ -182,7 +183,7 @@ export default function MyAssignments() {
                 <div className="card mb-3">
                   <div className="card-body">
                     <h5 className="mb-2 small"><FaBell /> Request Details</h5>
-                    <div className="mb-1 text-secondary"><strong>Type:</strong> {details.requestType}</div>
+                    <div className="mb-1 text-secondary"><strong>Type:</strong> <CategoryLabel category={details.requestType} /></div>
                     <div className="mb-1 text-secondary"><strong>Location:</strong> {details.location}</div>
                     <div className="mb-1 text-secondary"><strong>People:</strong> {details.peopleCount}</div>
                     <div className="mb-0 text-secondary"><strong>Priority:</strong> {details.priority}</div>

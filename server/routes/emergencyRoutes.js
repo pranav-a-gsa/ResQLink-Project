@@ -6,12 +6,13 @@ const { authorize } = require('../middleware/roleMiddleware');
 
 router.route('/')
   .get(protect, getEmergencies)
-  .post(protect, createEmergency);
+  .post(protect, authorize('citizen', 'admin'), createEmergency);
 
 router.get('/public', async (req, res) => {
   try {
     const Emergency = require('../models/Emergency');
     const emergencies = await Emergency.find({ status: { $in: ['Reported', 'Verified', 'In Progress'] } })
+      .select('title category description location district state latitude longitude severity status peopleAffected createdAt')
       .sort({ createdAt: -1 })
       .limit(10);
     res.json(emergencies);

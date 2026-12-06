@@ -37,6 +37,11 @@ const announcementSchema = new mongoose.Schema({
   isActive: {
     type: Boolean,
     default: true
+  },
+  status: {
+    type: String,
+    enum: ['Draft', 'Published'],
+    default: function () { return this.isActive === false ? 'Draft' : 'Published'; }
   }
 }, {
   timestamps: true

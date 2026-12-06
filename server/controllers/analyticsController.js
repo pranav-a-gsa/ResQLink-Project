@@ -24,7 +24,8 @@ const getOverview = async (req, res) => {
       completedTasks,
       totalCitizens,
       totalEmergencies,
-      totalRequests
+      totalRequests,
+      totalVolunteers
     ] = await Promise.all([
       Emergency.countDocuments({ status: { $in: ['Reported', 'Verified', 'In Progress'] } }),
       AssistanceRequest.countDocuments({ status: 'Pending' }),
@@ -41,7 +42,8 @@ const getOverview = async (req, res) => {
       VolunteerAssignment.countDocuments({ status: 'Completed' }),
       User.countDocuments({ role: 'citizen' }),
       Emergency.countDocuments(),
-      AssistanceRequest.countDocuments()
+      AssistanceRequest.countDocuments(),
+      VolunteerProfile.countDocuments()
     ]);
 
     res.json({
@@ -59,7 +61,8 @@ const getOverview = async (req, res) => {
       completedTasks,
       totalCitizens,
       totalEmergencies,
-      totalRequests
+      totalRequests,
+      totalVolunteers
     });
   } catch (error) {
     res.status(500).json({ message: error.message });

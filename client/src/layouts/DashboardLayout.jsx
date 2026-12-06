@@ -1,6 +1,8 @@
 import { Outlet, NavLink, useNavigate } from 'react-router-dom';
 import { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
+import ThemeToggle from '../components/ThemeToggle';
+import ResQLinkLogo from '../components/ResQLinkLogo';
 import {
   FaHome, FaExclamationTriangle, FaHandHoldingHeart, FaUserFriends,
   FaCampground, FaBox, FaBullhorn, FaChartBar, FaMapMarkedAlt,
@@ -56,7 +58,7 @@ export default function DashboardLayout({ role }) {
 
   const handleLogout = () => {
     logout();
-    navigate('/');
+    navigate('/', { replace: true });
   };
 
   const navItems = navConfig[role] || [];
@@ -77,10 +79,7 @@ export default function DashboardLayout({ role }) {
       {/* Sidebar */}
       <aside className={`sidebar ${sidebarOpen ? 'open' : ''}`}>
         <div className="sidebar-header">
-          <h2>
-            <FaExclamationTriangle />
-            <span className="d-md-none">ResQLink</span>
-          </h2>
+          <ResQLinkLogo className="sidebar-brand" />
           <p>{roleLabels[role]}</p>
         </div>
         <nav className="sidebar-nav">
@@ -137,6 +136,7 @@ export default function DashboardLayout({ role }) {
             </div>
           </div>
           <div className="header-right">
+            <ThemeToggle compact />
             <span className={`badge bg-${role === 'admin' ? 'danger' : role === 'volunteer' ? 'success' : 'info'}`}>
               {role === 'admin' ? 'Authority' : role === 'volunteer' ? 'Volunteer' : 'Citizen'}
             </span>

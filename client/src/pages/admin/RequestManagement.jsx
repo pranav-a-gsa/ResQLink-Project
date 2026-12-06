@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import api from '../../services/api';
 import { toast } from 'react-toastify';
-import { FaHandHoldingHeart, FaCheckCircle, FaTimes, FaArrowLeft } from 'react-icons/fa';
+import { FaHandHoldingHeart, FaTimes, FaEye, FaSyncAlt } from 'react-icons/fa';
 
 const STATUSES = ['Pending', 'Verified', 'Assigned', 'In Progress', 'Completed', 'Rejected'];
 const REQUEST_TYPES = ['Rescue', 'Food', 'Drinking Water', 'Medicine', 'Medical Assistance', 'Shelter', 'Clothing', 'Transportation', 'Electricity', 'Other'];
@@ -58,7 +59,7 @@ export default function RequestManagement() {
         volunteerId: selectedVolunteer,
         requestId: assignModal._id,
         taskDescription: `Handle ${assignModal.requestType} request: ${assignModal.description}`,
-        priority: assignModal.priority === 'Critical' ? 'Critical' : assignModal.priority === 'Urgent' ? 'High' : 'Medium'
+        priority: assignModal.priority
       });
       toast.success('Volunteer assigned!');
       setAssignModal(null);
@@ -76,9 +77,7 @@ export default function RequestManagement() {
     );
   }
 
-  const filtered = filters.requestType || filters.priority || filters.status || filters.search
-    ? requests
-    : [];
+  const filtered = requests;
 
   return (
     <div>
@@ -87,8 +86,8 @@ export default function RequestManagement() {
           <h1 className="mb-0">Citizen Requests</h1>
           <p className="text-muted">Review and manage assistance requests from citizens</p>
         </div>
-        <button className="btn btn-primary" onClick={() => setAssignModal(null)}>
-          <FaHandHoldingHeart /> New Request
+        <button className="btn btn-outline" onClick={fetchRequests}>
+          <FaSyncAlt /> Refresh Requests
         </button>
       </div>
 
@@ -176,7 +175,7 @@ export default function RequestManagement() {
                             )}
                           </>
                         )}
-                        <a href={`/admin/requests/${req._id}`} className="btn btn-sm btn-outline"><FaTimes /> Close</a>
+                        <Link to={`/admin/requests/${req._id}`} className="btn btn-sm btn-outline"><FaEye /> View Details</Link>
                       </div>
                     </td>
                   </tr>

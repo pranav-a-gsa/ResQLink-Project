@@ -1,14 +1,15 @@
 import { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import api from '../../services/api';
+import CategoryLabel from '../../components/CategoryLabel';
 import { toast } from 'react-toastify';
-import { FaTasks, FaCheckCircle, FaClock, FaExclamationTriangle } from 'react-icons/fa';
+import { FaTasks, FaCheckCircle } from 'react-icons/fa';
 
 export default function AvailableTasks() {
   const [requests, setRequests] = useState([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState('All');
-  const [volunteer, setVolunteer] = useState('');
-  const [assignModal, setAssignModal] = useState(null);
+  const [acceptingRequest, setAcceptingRequest] = useState(null);
 
   useEffect(() => {
     fetchRequests();
@@ -25,22 +26,16 @@ export default function AvailableTasks() {
     }
   };
 
-  const assignVolunteer = async () => {
-    if (!volunteer) return toast.error('Select a volunteer to assign');
-    if (!assignModal) return;
+  const acceptTask = async request => {
+    setAcceptingRequest(request._id);
     try {
-      await api.post('/api/assignments', {
-        volunteerId: volunteer,
-        requestId: assignModal._id,
-        taskDescription: `Handle ${assignModal.requestType} request: ${assignModal.description}`,
-        priority: assignModal.priority === 'Critical' ? 'Critical' : assignModal.priority === 'Urgent' ? 'High' : 'Medium'
-      });
-      toast.success('Volunteer assigned successfully!');
-      setAssignModal(null);
-      setVolunteer('');
+      await api.post('/api/assignments/accept', { requestId: request._id });
+      toast.success('Task accepted. It is now listed in your assignments.');
       fetchRequests();
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Failed to assign volunteer');
+      toast.error(err.response?.data?.message || 'Could not accept this task');
+    } finally {
+      setAcceptingRequest(null);
     }
   };
 
@@ -112,7 +107,7 @@ export default function AvailableTasks() {
                     <td style={{ maxWidth: 220 }}>
                       <div className="truncate">{req.description}</div>
                     </td>
-                    <td><span className="badge bg-info">{req.requestType}</span></td>
+                    <td><CategoryLabel category={req.requestType} className="badge bg-info" /></td>
                     <td>
                       <span className={`badge bg-${req.priority === 'Critical' ? 'critical' : req.priority === 'Urgent' ? 'warning' : 'secondary'}`}>
                         {req.priority}
@@ -128,43 +123,14 @@ export default function AvailableTasks() {
                     <td className="text-sm">{new Date(req.createdAt).toLocaleDateString()}</td>
                     <td>
                       <div className="d-flex gap-2 flex-wrap">
-                        {req.status === 'Pending' && (
-                          <>
-                            <select
-                              className="form-control form-control-sm"
-                              value={volunteer}
-                              onChange={e => setVolunteer(e.target.value)}
-                              defaultValue=""
-                            >
-                              <option value="">Assign volunteer...</option>
-                              <VolunteerOption />
-                            </select>
-                            <button
-                              className="btn btn-sm btn-success"
-                              onClick={() => setAssignModal(req)}
-                            >
-                              Assign
-                            </button>
-                          </>
-                        )}
-                        {req.status === 'Pending' && (
-                          <>
-                            <select
-                              className="form-control form-control-sm"
-                              value={volunteer}
-                              onChange={e => setVolunteer(e.target.value)}
-                              defaultValue=""
-                            >
-                              <option value="">Assign volunteer...</option>
-                              <VolunteerOption />
-                            </select>
-                            <button
-                              className="btn btn-sm btn-success"
-                              onClick={() => setAssignModal(req)}
-                            >
-                              Assign
-                            </button>
-                          </>
+                        {['Pending', 'Verified'].includes(req.status) && (
+                          <button
+                            className="btn btn-sm btn-success"
+                            onClick={() => acceptTask(req)}
+                            disabled={acceptingRequest !== null}
+                          >
+                            <FaCheckCircle /> {acceptingRequest === req._id ? 'Accepting…' : 'Accept task'}
+                          </button>
                         )}
                         <Link to={`/volunteer/my-assignments`} className="btn btn-sm btn-outline">
                           View
@@ -179,79 +145,6 @@ export default function AvailableTasks() {
         </div>
       )}
 
-      {/* Assign Volunteer Modal */}
-      {assignModal && (
-        <div className="modal-overlay" onClick={() => setAssignModal(null)}>
-          <div className="modal-content" onClick={e => e.stopPropagation()}>
-            <div className="modal-header">
-              <h3>Assign Volunteer to Task</h3>
-              <button onClick={() => setAssignModal(null)} className="btn btn-sm btn-outline">
-                <FaTimes />
-              </button>
-            </div>
-            <div className="modal-body">
-              <div className="d-flex align-items-center gap-3 mb-3">
-                <div style={{ fontSize: '1.4rem' }}><FaExclamationTriangle /></div>
-                <div>
-                  <strong className="mb-0">{assignModal.requestType}</strong>
-                  <p className="text-secondary mb-0 small">{assignModal.description}</p>
-                </div>
-              </div>
-              <div className="d-flex align-items-center gap-2 mb-3">
-                <span className="badge bg-warning">{assignModal.priority}</span>
-                <span className="badge bg-info">{assignModal.status}</span>
-                <span className="badge bg-secondary">📍 {assignModal.location}</span>
-                <span className="badge bg-secondary">👥 {assignModal.peopleCount} people</span>
-              </div>
-
-              <div className="form-group">
-                <label>Select Volunteer</label>
-                <select
-                  className="form-control"
-                  value={volunteer}
-                  onChange={e => setVolunteer(e.target.value)}
-                >
-                  <option value="">-- Select a volunteer --</option>
-                  <VolunteerOption />
-                </select>
-              </div>
-            </div>
-            <div className="modal-footer">
-              <button className="btn btn-outline" onClick={() => setAssignModal(null)}>Cancel</button>
-              <button className="btn btn-success" onClick={assignVolunteer}>
-                <FaCheckCircle /> Assign Volunteer
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
-}
-
-function VolunteerOption() {
-  const [volunteers, setVolunteers] = useState([]);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    const fetch = async () => {
-      try {
-        const { data } = await api.get('/api/volunteers/available');
-        setVolunteers(data);
-      } catch (err) {
-        console.error(err);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetch();
-  }, []);
-
-  if (loading) return <option disabled>Loading volunteers...</option>;
-  if (volunteers.length === 0) return <option disabled>No volunteers available</option>;
-  return volunteers.map(v => (
-    <option key={v._id} value={v.user?._id || v.user}>
-      {v.user?.name || 'Volunteer'} — {v.skills?.join(', ') || 'No skills'} — {v.location}
-    </option>
-  ));
 }

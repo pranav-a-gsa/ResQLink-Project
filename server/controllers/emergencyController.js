@@ -4,8 +4,13 @@ const Emergency = require('../models/Emergency');
 // @route   POST /api/emergencies
 const createEmergency = async (req, res) => {
   try {
+    const allowedFields = ['title', 'category', 'description', 'location', 'latitude', 'longitude', 'severity', 'peopleAffected', 'contactNumber', 'district', 'state', 'imageUrl'];
+    const emergencyData = Object.fromEntries(allowedFields
+      .filter(field => req.body[field] !== undefined)
+      .map(field => [field, req.body[field]]));
     const emergency = await Emergency.create({
-      ...req.body,
+      ...emergencyData,
+      status: 'Reported',
       reportedBy: req.user._id
     });
     const populated = await emergency.populate('reportedBy', 'name email phone');
@@ -19,8 +24,12 @@ const createEmergency = async (req, res) => {
 // @route   GET /api/emergencies
 const getEmergencies = async (req, res) => {
   try {
+    if (req.user.role === 'volunteer') {
+      return res.status(403).json({ message: 'Not authorized to browse emergency reports' });
+    }
     const { category, severity, status, search, page = 1, limit = 20 } = req.query;
     const query = {};
+    if (req.user.role === 'citizen') query.reportedBy = req.user._id;
 
     if (category) query.category = category;
     if (severity) query.severity = severity;
@@ -62,6 +71,12 @@ const getEmergencyById = async (req, res) => {
     if (!emergency) {
       return res.status(404).json({ message: 'Emergency not found' });
     }
+    if (req.user.role === 'citizen' && emergency.reportedBy._id.toString() !== req.user._id.toString()) {
+      return res.status(403).json({ message: 'Not authorized to view this emergency' });
+    }
+    if (req.user.role === 'volunteer') {
+      return res.status(403).json({ message: 'Not authorized to view this emergency' });
+    }
     res.json(emergency);
   } catch (error) {
     res.status(500).json({ message: error.message });
@@ -77,12 +92,15 @@ const updateEmergency = async (req, res) => {
       return res.status(404).json({ message: 'Emergency not found' });
     }
 
-    // If verifying, set verifiedBy
+    const allowedFields = ['title', 'category', 'description', 'location', 'latitude', 'longitude', 'severity', 'peopleAffected', 'contactNumber', 'district', 'state', 'imageUrl', 'status'];
+    const updates = Object.fromEntries(allowedFields
+      .filter(field => req.body[field] !== undefined)
+      .map(field => [field, req.body[field]]));
     if (req.body.status === 'Verified' && !emergency.verifiedBy) {
-      req.body.verifiedBy = req.user._id;
+      updates.verifiedBy = req.user._id;
     }
 
-    const updated = await Emergency.findByIdAndUpdate(req.params.id, req.body, {
+    const updated = await Emergency.findByIdAndUpdate(req.params.id, updates, {
       new: true,
       runValidators: true
     }).populate('reportedBy', 'name email phone')

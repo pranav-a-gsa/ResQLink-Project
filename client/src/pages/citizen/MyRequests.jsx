@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../../services/api';
+import CategoryLabel from '../../components/CategoryLabel';
 
 export default function MyRequests() {
   const [requests, setRequests] = useState([]);
@@ -55,7 +56,7 @@ export default function MyRequests() {
               <tbody>
                 {requests.map(req => (
                   <tr key={req._id}>
-                    <td><span className="badge badge-info">{req.requestType}</span></td>
+                    <td><CategoryLabel category={req.requestType} className="badge badge-info" /></td>
                     <td style={{ maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{req.description}</td>
                     <td>{req.peopleCount}</td>
                     <td><span className={`badge badge-${req.priority === 'Critical' ? 'critical' : req.priority === 'Urgent' ? 'warning' : 'secondary'}`}>{req.priority}</span></td>

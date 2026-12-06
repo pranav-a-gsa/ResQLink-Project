@@ -1,178 +1,103 @@
-import { useState, useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import api from '../../services/api';
 import { toast } from 'react-toastify';
-import { FaSearch, FaFilter, FaCheckCircle, FaTimes, FaEdit, FaTrash, FaUserMd, FaMapMarkerAlt, FaBriefcase, FaCalendarAlt } from 'react-icons/fa';
+import { FaSearch, FaUserMd, FaEdit, FaTimes } from 'react-icons/fa';
 
-const STATUSES = ['Active', 'Inactive', 'On Leave', 'Rejected', 'Pending'];
-const USER_ROLES = ['admin', 'volunteer', 'citizen'];
+const SKILLS = ['First Aid', 'Medical Support', 'Rescue', 'Food Distribution', 'Transportation', 'Communication', 'Shelter Management', 'Technical Support', 'General Volunteer'];
+const AVAILABILITIES = ['Available', 'Assigned', 'Busy', 'Offline'];
 
 export default function VolunteerManagement() {
   const [volunteers, setVolunteers] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
   const [pagination, setPagination] = useState({ page: 1, pages: 1, total: 0 });
-  const [filters, setFilters] = useState({ status: '', role: '', skills: '', search: '' });
-  const [modal, setModal] = useState(null);
+  const [filters, setFilters] = useState({ availability: '', skill: '', isActive: '', search: '' });
+  const [editing, setEditing] = useState(null);
 
   useEffect(() => { fetchVolunteers(); }, [pagination.page, filters]);
 
   const fetchVolunteers = async () => {
+    setLoading(true);
     try {
       const params = new URLSearchParams({ page: pagination.page, limit: 15 });
-      if (filters.status) params.set('status', filters.status);
-      if (filters.role) params.set('role', filters.role);
-      if (filters.skills) params.set('skills', filters.skills);
-      if (filters.search) params.set('search', filters.search);
+      if (filters.availability) params.set('availability', filters.availability);
+      if (filters.skill) params.set('skill', filters.skill);
+      if (filters.isActive) params.set('isActive', filters.isActive);
+      if (filters.search.trim()) params.set('search', filters.search.trim());
       const { data } = await api.get(`/api/volunteers?${params}`);
       setVolunteers(data.volunteers || []);
-      setPagination({ page: data.page, pages: data.pages, total: data.total });
-    } catch (err) { console.error(err); }
-    finally { setLoading(false); }
+      setPagination(current => ({ ...current, page: data.page || 1, pages: data.pages || 1, total: data.total || 0 }));
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Could not load volunteer profiles');
+      setVolunteers([]);
+    } finally { setLoading(false); }
   };
 
-  const create = async () => {
-    if (!modal) return;
+  const saveProfile = async event => {
+    event.preventDefault();
+    if (!editing) return;
+    setSaving(true);
     try {
-      const { data } = await api.post('/api/volunteers', {
-        user: modal.user,
-        skills: [modal.skills],
-        location: modal.location,
-        availability: modal.availability,
-        phone: modal.phone,
-        experience: modal.experience
+      await api.put(`/api/volunteers/${editing._id}`, {
+        skills: editing.skills,
+        location: editing.location,
+        latitude: editing.latitude === '' ? undefined : Number(editing.latitude),
+        longitude: editing.longitude === '' ? undefined : Number(editing.longitude),
+        experience: editing.experience,
+        isActive: editing.isActive
       });
-      toast.success('Volunteer saved');
-      setModal(null);
+      toast.success('Volunteer profile updated');
+      setEditing(null);
       fetchVolunteers();
-    } catch (err) { toast.error(err.response?.data?.message || 'Failed'); }
+    } catch (err) { toast.error(err.response?.data?.message || 'Could not update volunteer profile'); }
+    finally { setSaving(false); }
   };
-
-  if (loading) {
-    return (
-      <div className="loading">
-        <div className="spinner"></div>
-        <p>Loading volunteers...</p>
-      </div>
-    );
-  }
-
-  const filtered = filters.status || filters.role || filters.skills || filters.search
-    ? volunteers.filter(v => {
-        const q = (filters.search || '').toLowerCase();
-        return (!filters.status || v.status === filters.status)
-          && (!filters.role || v.user?.role === filters.role)
-          && (!filters.skills || v.skills?.includes(filters.skills))
-          && (!q || v.user?.name?.toLowerCase().includes(q) || v.location?.toLowerCase().includes(q));
-      })
-    : volunteers;
 
   return (
     <div>
       <div className="page-header">
-        <div>
-          <h1 className="mb-0">Volunteer Coordination</h1>
-          <p className="text-muted">Manage volunteers and their capabilities</p>
-        </div>
-        <button className="btn btn-primary" onClick={() => setModal({ user: '', skills: 'First Aid', location: '', availability: 'Full Time', phone: '', experience: '' })}><FaUserMd /> New Volunteer</button>
+        <div><h1 className="mb-0">Volunteer Coordination</h1><p className="text-muted">Manage volunteer skills, availability and active profiles</p></div>
+        <Link className="btn btn-primary" to="/register"><FaUserMd /> Volunteer registration</Link>
       </div>
 
-      <div className="card mb-3">
-        <div className="card-body d-flex align-items-center gap-2 flex-wrap">
-          <div className="input-group" style={{ flex: 1 }}>
-            <FaSearch />
-            <input
-              className="form-control"
-              placeholder="Search volunteers..."
-              value={filters.search}
-              onChange={e => setFilters({ ...filters, search: e.target.value, page: 1 })}
-            />
-          </div>
-          <select className="form-control" value={filters.status} onChange={e => setFilters({ ...filters, status: e.target.value, page: 1 })}>
-            <option value="">All Statuses</option>
-            {STATUSES.map(s => <option key={s} value={s}>{s}</option>)}
-          </select>
-          <select className="form-control" value={filters.role} onChange={e => setFilters({ ...filters, role: e.target.value, page: 1 })}>
-            <option value="">All Roles</option>
-            {USER_ROLES.map(r => <option key={r} value={r}>{r}</option>)}
-          </select>
-        </div>
-      </div>
+      <div className="card mb-3"><div className="card-body d-flex align-items-center gap-2 flex-wrap">
+        <div className="input-group" style={{ flex: 1 }}><FaSearch /><input aria-label="Search volunteers" className="form-control" placeholder="Search name or location..." value={filters.search} onChange={event => { setFilters(current => ({ ...current, search: event.target.value })); setPagination(current => ({ ...current, page: 1 })); }} /></div>
+        <select aria-label="Filter by availability" className="form-control" value={filters.availability} onChange={event => { setFilters(current => ({ ...current, availability: event.target.value })); setPagination(current => ({ ...current, page: 1 })); }}><option value="">All availability</option>{AVAILABILITIES.map(value => <option key={value}>{value}</option>)}</select>
+        <select aria-label="Filter by profile status" className="form-control" value={filters.isActive} onChange={event => { setFilters(current => ({ ...current, isActive: event.target.value })); setPagination(current => ({ ...current, page: 1 })); }}><option value="">All profile statuses</option><option value="true">Active</option><option value="false">Inactive</option></select>
+        <select aria-label="Filter by skill" className="form-control" value={filters.skill} onChange={event => { setFilters(current => ({ ...current, skill: event.target.value })); setPagination(current => ({ ...current, page: 1 })); }}><option value="">All skills</option>{SKILLS.map(value => <option key={value}>{value}</option>)}</select>
+      </div></div>
 
-      {filtered.length === 0 ? (
-        <div className="card">
-          <div className="empty-state">
-            <div className="empty-icon">👥</div>
-            <h3>No volunteers found</h3>
-            <p>Use the filters to narrow down your search.</p>
-          </div>
-        </div>
-      ) : (
-        <div className="card">
-          <div className="table-container">
-            <table>
-              <thead>
-                <tr>
-                  <th>Name</th>
-                  <th>Status</th>
-                  <th>Skills</th>
-                  <th>Location</th>
-                  <th>Availability</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filtered.map(v => (
-                  <tr key={v._id}>
-                    <td className="fw-semibold">{v.user?.name || '—'}</td>
-                    <td>
-                      <span className={`badge bg-${v.status === 'Active' ? 'success' : v.status === 'Pending' ? 'warning' : v.status === 'Inactive' ? 'secondary' : 'danger'}`}>{v.status}</span>
-                    </td>
-                    <td className="text-sm">{v.skills?.join(', ') || '—'}</td>
-                    <td className="text-sm">{v.location}</td>
-                    <td className="text-sm"><span className="badge bg-secondary">{v.availability}</span></td>
-                    <td>
-                      <button className="btn btn-sm btn-outline"><FaEdit /> Edit</button>
-                      <button className="btn btn-sm btn-outline text-danger" onClick={() => { if (window.confirm('Delete?')) { fetchVolunteers(); } }}><FaTrash /></button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+      {loading ? <div className="loading"><div className="spinner" /><p>Loading volunteers...</p></div> : volunteers.length === 0 ? (
+        <div className="card"><div className="empty-state"><div className="empty-icon">👥</div><h3>No volunteer profiles found</h3><p>Registered volunteers appear here after setting up their volunteer profile.</p><Link to="/register" className="btn btn-outline mt-2">Volunteer registration</Link></div></div>
+      ) : <div className="card">
+        <div className="table-container"><table><thead><tr><th>Name</th><th>Profile</th><th>Skills</th><th>Location</th><th>Availability</th><th>Completed</th><th>Actions</th></tr></thead>
+          <tbody>{volunteers.map(profile => <tr key={profile._id}>
+            <td className="fw-semibold">{profile.user?.name || '—'}</td>
+            <td><span className={`badge bg-${profile.isActive ? 'success' : 'secondary'}`}>{profile.isActive ? 'Active' : 'Inactive'}</span></td>
+            <td className="text-sm">{profile.skills?.join(', ') || '—'}</td>
+            <td className="text-sm">{profile.location || '—'}</td>
+            <td><span className="badge bg-secondary">{profile.availability}</span></td>
+            <td>{profile.completedAssignments ?? 0}</td>
+            <td><button className="btn btn-sm btn-outline" onClick={() => setEditing({ ...profile, skills: profile.skills || [], location: profile.location || '', latitude: profile.latitude ?? '', longitude: profile.longitude ?? '', experience: profile.experience || '', isActive: profile.isActive !== false })}><FaEdit /> Edit</button></td>
+          </tr>)}</tbody>
+        </table></div>
+        {pagination.pages > 1 && <div className="d-flex justify-content-between align-items-center mt-3 pt-3 border-top"><button className="btn btn-sm btn-outline" disabled={pagination.page <= 1} onClick={() => setPagination(current => ({ ...current, page: current.page - 1 }))}>← Prev</button><span>Page {pagination.page} of {pagination.pages} ({pagination.total} total)</span><button className="btn btn-sm btn-outline" disabled={pagination.page >= pagination.pages} onClick={() => setPagination(current => ({ ...current, page: current.page + 1 }))}>Next →</button></div>}
+      </div>}
 
-          {pagination.pages > 1 && (
-            <div className="d-flex justify-content-between align-items-center mt-3 pt-3 border-top">
-              <nav>
-                <ul className="pagination">
-                  <li><button className="btn btn-sm btn-outline" disabled={pagination.page <= 1} onClick={() => setPagination(p => ({ ...p, page: p.page - 1 }))}>← Prev</button></li>
-                  <li><button className="btn btn-sm btn-outline">Page {pagination.page} of {pagination.pages} ({pagination.total} total)</button></li>
-                  <li><button className="btn btn-sm btn-outline" disabled={pagination.page >= pagination.pages} onClick={() => setPagination(p => ({ ...p, page: p.page + 1 }))}>Next →</button></li>
-                </ul>
-              </nav>
-            </div>
-          )}
-        </div>
-      )}
-
-      {modal && (
-        <div className="modal-overlay" onClick={() => setModal(null)}>
-          <div className="modal-content" onClick={e => e.stopPropagation()}>
-            <div className="modal-header">
-              <h3>New Volunteer</h3>
-              <button onClick={() => setModal(null)} className="btn btn-sm btn-outline"><FaTimes /></button>
-            </div>
-            <div className="modal-body">
-              <div className="form-group"><label>Name</label><input className="form-control" value={modal.user} onChange={e => setModal({ ...modal, user: e.target.value })} placeholder="Full name" /></div>
-              <div className="form-group"><label>Skills</label><select className="form-control" value={modal.skills} onChange={e => setModal({ ...modal, skills: e.target.value })}><option>First Aid</option><option>Logistics</option><option>Translation</option><option>Driving</option><option>Search & Rescue</option><option>Cooking</option><option>Other</option></select></div>
-              <div className="form-group"><label>Location</label><input className="form-control" value={modal.location} onChange={e => setModal({ ...modal, location: e.target.value })} placeholder="Village / district" /></div>
-              <div className="form-group"><label>Availability</label><select className="form-control" value={modal.availability} onChange={e => setModal({ ...modal, availability: e.target.value })}><option>Full Time</option><option>Part Time</option><option>Weekend Only</option></select></div>
-            </div>
-            <div className="modal-footer">
-              <button className="btn btn-outline" onClick={() => setModal(null)}>Cancel</button>
-              <button className="btn btn-success" onClick={create}>Save Volunteer</button>
-            </div>
+      {editing && <div className="modal-overlay" onClick={() => !saving && setEditing(null)}>
+        <form className="modal-content" onSubmit={saveProfile} onClick={event => event.stopPropagation()}>
+          <div className="modal-header"><h3>Edit {editing.user?.name || 'volunteer'} profile</h3><button type="button" aria-label="Close" className="btn btn-sm btn-outline" onClick={() => setEditing(null)}><FaTimes /></button></div>
+          <div className="modal-body">
+            <fieldset className="form-group"><legend>Skills</legend><div className="d-flex flex-wrap gap-2">{SKILLS.map(skill => <label key={skill} className="d-flex align-items-center gap-1"><input type="checkbox" checked={editing.skills.includes(skill)} onChange={event => setEditing(current => ({ ...current, skills: event.target.checked ? [...current.skills, skill] : current.skills.filter(item => item !== skill) }))} />{skill}</label>)}</div></fieldset>
+            <div className="form-group"><label htmlFor="volunteer-location">Location</label><input id="volunteer-location" className="form-control" value={editing.location} onChange={event => setEditing(current => ({ ...current, location: event.target.value }))} /></div>
+            <div className="row"><div className="col-md-6"><div className="form-group"><label htmlFor="volunteer-latitude">Latitude</label><input id="volunteer-latitude" type="number" min={-90} max={90} step="any" className="form-control" value={editing.latitude} onChange={event => setEditing(current => ({ ...current, latitude: event.target.value }))} /></div></div><div className="col-md-6"><div className="form-group"><label htmlFor="volunteer-longitude">Longitude</label><input id="volunteer-longitude" type="number" min={-180} max={180} step="any" className="form-control" value={editing.longitude} onChange={event => setEditing(current => ({ ...current, longitude: event.target.value }))} /></div></div></div>
+            <div className="form-group"><label htmlFor="volunteer-experience">Experience</label><textarea id="volunteer-experience" className="form-control" maxLength={500} rows={3} value={editing.experience} onChange={event => setEditing(current => ({ ...current, experience: event.target.value }))} /></div>
+            <label className="d-flex align-items-center gap-2"><input type="checkbox" checked={editing.isActive} onChange={event => setEditing(current => ({ ...current, isActive: event.target.checked }))} />Active profile</label>
           </div>
-        </div>
-      )}
+          <div className="modal-footer"><button type="button" className="btn btn-outline" disabled={saving} onClick={() => setEditing(null)}>Cancel</button><button type="submit" className="btn btn-success" disabled={saving}>{saving ? 'Saving…' : 'Save Profile'}</button></div>
+        </form>
+      </div>}
     </div>
   );
 }

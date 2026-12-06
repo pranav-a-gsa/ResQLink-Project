@@ -5,16 +5,18 @@ const User = require('../models/User');
 // @route   POST /api/volunteers/profile
 const createOrUpdateProfile = async (req, res) => {
   try {
+    const allowed = ['skills', 'location', 'latitude', 'longitude', 'experience'];
+    const updates = Object.fromEntries(allowed.filter(field => req.body[field] !== undefined).map(field => [field, req.body[field]]));
     let profile = await VolunteerProfile.findOne({ user: req.user._id });
 
     if (profile) {
       // Update
-      Object.assign(profile, req.body);
+      Object.assign(profile, updates);
       await profile.save();
     } else {
       // Create
       profile = await VolunteerProfile.create({
-        ...req.body,
+        ...updates,
         user: req.user._id
       });
     }
@@ -49,25 +51,32 @@ const getVolunteers = async (req, res) => {
     const query = {};
 
     if (availability) query.availability = availability;
+    if (req.query.isActive === 'true') query.isActive = true;
+    if (req.query.isActive === 'false') query.isActive = false;
     if (skill) query.skills = { $in: Array.isArray(skill) ? skill : [skill] };
     if (search) {
+      const escapedSearch = search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const matchingUsers = await User.find({ name: { $regex: escapedSearch, $options: 'i' } }).select('_id');
       query.$or = [
-        { location: { $regex: search, $options: 'i' } }
+        { location: { $regex: escapedSearch, $options: 'i' } },
+        { user: { $in: matchingUsers.map(user => user._id) } }
       ];
     }
 
+    const pageNumber = Math.max(1, Number.parseInt(page, 10) || 1);
+    const pageSize = Math.min(100, Math.max(1, Number.parseInt(limit, 10) || 20));
     const total = await VolunteerProfile.countDocuments(query);
     const volunteers = await VolunteerProfile.find(query)
       .populate('user', 'name email phone')
       .sort({ createdAt: -1 })
-      .skip((page - 1) * limit)
-      .limit(parseInt(limit));
+      .skip((pageNumber - 1) * pageSize)
+      .limit(pageSize);
 
     res.json({
       volunteers,
       total,
-      page: parseInt(page),
-      pages: Math.ceil(total / limit)
+      page: pageNumber,
+      pages: Math.ceil(total / pageSize)
     });
   } catch (error) {
     res.status(500).json({ message: error.message });
@@ -109,6 +118,12 @@ const updateAvailability = async (req, res) => {
     if (!profile) {
       return res.status(404).json({ message: 'Volunteer profile not found' });
     }
+    if (!['Available', 'Busy', 'Offline'].includes(req.body.availability)) {
+      return res.status(400).json({ message: 'Availability must be Available, Busy, or Offline' });
+    }
+    if (profile.availability === 'Assigned') {
+      return res.status(409).json({ message: 'Complete your current assignment before changing availability' });
+    }
     profile.availability = req.body.availability;
     await profile.save();
     res.json(profile);
@@ -117,4 +132,21 @@ const updateAvailability = async (req, res) => {
   }
 };
 
-module.exports = { createOrUpdateProfile, getMyProfile, getVolunteers, getAvailableVolunteers, getVolunteerById, updateAvailability };
+// @desc    Update an existing volunteer profile (Admin)
+// @route   PUT /api/volunteers/:id
+const updateVolunteerProfile = async (req, res) => {
+  try {
+    const profile = await VolunteerProfile.findById(req.params.id);
+    if (!profile) return res.status(404).json({ message: 'Volunteer profile not found' });
+    const allowed = ['skills', 'location', 'latitude', 'longitude', 'experience', 'isActive'];
+    const updates = Object.fromEntries(allowed.filter(field => req.body[field] !== undefined).map(field => [field, req.body[field]]));
+    Object.assign(profile, updates);
+    await profile.save();
+    const populated = await profile.populate('user', 'name email phone');
+    res.json(populated);
+  } catch (error) {
+    res.status(400).json({ message: error.message });
+  }
+};
+
+module.exports = { createOrUpdateProfile, getMyProfile, getVolunteers, getAvailableVolunteers, getVolunteerById, updateVolunteerProfile, updateAvailability };

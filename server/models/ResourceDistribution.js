@@ -11,6 +11,10 @@ const resourceDistributionSchema = new mongoose.Schema({
     required: [true, 'Quantity is required'],
     min: 1
   },
+  remainingQuantity: {
+    type: Number,
+    min: 0
+  },
   destination: {
     type: String,
     required: [true, 'Destination is required'],
